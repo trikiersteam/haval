@@ -251,17 +251,7 @@ class OverlayService : Service() {
                 lastChargingState = value
             }
 
-            if (SettingsStore.persistHevSaveEnabled.value) {
-                if (key == DockKeys.CAR_EV_SETTING_CHARGE_SOC_TARGET_CONFIG) {
-                    val soc = value?.toIntOrNull()
-                    if (soc != null && soc in 20..80) {
-                        val strategy = VehicleClient.getData(DockKeys.CAR_EV_SETTING_POWER_RESERVE_CONFIG)?.toIntOrNull()
-                        if (strategy == 2) {
-                            SettingsStore.setLastHevSaveSoc(soc)
-                        }
-                    }
-                }
-            }
+
 
             main.post {
                 if (SettingsStore.visualMode.value == SettingsStore.VISUAL_BALLOONS) showBalloonForKey(key)
@@ -634,6 +624,7 @@ class OverlayService : Service() {
                 Log.d("HavalDash", "HEV SOC Slider UP/CANCEL: $soc% (Action=${e.action})")
                 lock(c.id)
                 updateHEVUI(2, soc)
+                SettingsStore.setLastHevSaveSoc(soc)
                 changeDriveMode(c, 0, strategy = 2, soc = soc) 
             }
             true
@@ -1413,7 +1404,9 @@ class OverlayService : Service() {
             if (e.action == MotionEvent.ACTION_UP || e.action == MotionEvent.ACTION_CANCEL) { 
                 Log.d("HavalDash", "Dashboard HEV SOC Slider UP/CANCEL: $soc% (Action=${e.action})")
                 lock(c.id)
-                onUserActivity(); changeDriveMode(c, 0, strategy = 2, soc = soc) 
+                onUserActivity()
+                SettingsStore.setLastHevSaveSoc(soc)
+                changeDriveMode(c, 0, strategy = 2, soc = soc) 
             }; true }
         layout.addView(sliderArea); updaters["hev_sub_card_light"] = { if (!isLocked(c.id)) updateSliderUI(c.curHevSocInt(), null) }; return layout
     }

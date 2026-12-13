@@ -13,7 +13,7 @@ android {
         minSdk = 28
         targetSdk = 28
         versionCode = 75
-        versionName = "0.3.5"
+        versionName = "0.3.6"
 
         val isDev = file("../dev_marker").exists()
         buildConfigField("boolean", "DEV_ENVIRONMENT", isDev.toString())
