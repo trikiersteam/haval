@@ -1412,14 +1412,104 @@ class OverlayService : Service() {
     }
 
     private fun createAmbientTempCard(c: IconToggle): View {
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true }; val internal = createTempInfo(R.drawable.ic_thermo, DockColors.ORANGE, "INTERNA", "tempIn"); layout.addView(internal, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); val img = icon(R.drawable.ic_recirc_closed, dp(52), cMuted); layout.addView(img, LinearLayout.LayoutParams(dp(68), dp(68)).apply { marginStart = dp(12); marginEnd = dp(12) }); val external = createTempInfo(R.drawable.ic_external_thermo, DockColors.CYAN, "EXTERNA", "tempOut"); layout.addView(external, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); layout.setOnClickListener { onUserActivity(); io.execute { c.flip(); main.post { refreshAll() } } }
-        updaters[c.id] = { val on = it.on; img.setImageResource(if (on) R.drawable.ic_recirc_closed else R.drawable.ic_recirc_open); img.setColorFilter(if (on) DockColors.CYAN else cMuted) }; return layout
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val cardHeight = dp(64)
+
+        // Left button: Internal Temp (20%)
+        val leftLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pill(cSurfaceRaised, dp(16), stroke = cLine)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            isClickable = true
+            setOnClickListener {
+                onUserActivity()
+                io.execute {
+                    val raw = VehicleClient.getData(DockKeys.CAR_BASIC_INSIDE_TEMP)?.toDoubleOrNull()
+                    if (raw != null) {
+                        val rounded = (kotlin.math.round(raw.coerceIn(16.0, 32.0) * 2) / 2.0)
+                        val tempStr = String.format(java.util.Locale.US, "%.1f", rounded)
+                        VehicleClient.set(DockKeys.CAR_HVAC_DRIVER_TEMPERATURE, tempStr)
+                        VehicleClient.set(DockKeys.CAR_HVAC_PASS_TEMPERATURE, tempStr)
+                        VehicleClient.set(DockKeys.CAR_HVAC_POWER_MODE, "1")
+                        VehicleClient.set(DockKeys.CAR_HVAC_AC_ENABLE, "1")
+                        VehicleClient.set(DockKeys.CAR_HVAC_FAN_SPEED, "2")
+                        main.post { refreshAll() }
+                    }
+                }
+            }
+        }
+        val internal = createTempInfo(R.drawable.ic_thermo, DockColors.ORANGE, "INTERNA", "tempIn", textSize = 22f, iconSize = 28)
+        leftLayout.addView(internal, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // Middle button: Recirculation (60%)
+        val middleLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pill(cSurfaceRaised, dp(16), stroke = cLine)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            isClickable = true
+            setOnClickListener {
+                onUserActivity()
+                io.execute {
+                    c.flip()
+                    main.post { refreshAll() }
+                }
+            }
+        }
+        val img = icon(R.drawable.ic_recirc_closed, dp(48), cMuted)
+        middleLayout.addView(img, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // Right button: External Temp (20%)
+        val rightLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = pill(cSurfaceRaised, dp(16), stroke = cLine)
+            setPadding(dp(6), dp(4), dp(6), dp(4))
+            isClickable = true
+            setOnClickListener {
+                onUserActivity()
+                io.execute {
+                    val raw = VehicleClient.getData(DockKeys.CAR_BASIC_OUTSIDE_TEMP)?.toDoubleOrNull()
+                    if (raw != null) {
+                        val adjusted = raw - 0.5
+                        val rounded = (kotlin.math.round(adjusted.coerceIn(16.0, 32.0) * 2) / 2.0)
+                        val tempStr = String.format(java.util.Locale.US, "%.1f", rounded)
+                        VehicleClient.set(DockKeys.CAR_HVAC_DRIVER_TEMPERATURE, tempStr)
+                        VehicleClient.set(DockKeys.CAR_HVAC_PASS_TEMPERATURE, tempStr)
+                        VehicleClient.set(DockKeys.CAR_HVAC_POWER_MODE, "1")
+                        VehicleClient.set(DockKeys.CAR_HVAC_AC_ENABLE, "1")
+                        VehicleClient.set(DockKeys.CAR_HVAC_FAN_SPEED, "2")
+                        main.post { refreshAll() }
+                    }
+                }
+            }
+        }
+        val external = createTempInfo(R.drawable.ic_external_thermo, DockColors.CYAN, "EXTERNA", "tempOut", textSize = 22f, iconSize = 28)
+        rightLayout.addView(external, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        layout.addView(leftLayout, LinearLayout.LayoutParams(0, cardHeight, 0.20f).apply { marginEnd = dp(6) })
+        layout.addView(middleLayout, LinearLayout.LayoutParams(0, cardHeight, 0.60f).apply { marginEnd = dp(6) })
+        layout.addView(rightLayout, LinearLayout.LayoutParams(0, cardHeight, 0.20f))
+
+        updaters[c.id] = { val on = it.on; img.setImageResource(if (on) R.drawable.ic_recirc_closed else R.drawable.ic_recirc_open); img.setColorFilter(if (on) DockColors.CYAN else cMuted) }
+        return layout
     }
 
-    private fun createTempInfo(res: Int, color: Int, label: String, id: String): View {
-        val layout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }; layout.addView(icon(res, dp(35), color))
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }; val tvVal = TextView(this).apply { text = "--,−°"; textSize = 32f; setTextColor(cTxt); setTypeface(typeface, Typeface.BOLD); includeFontPadding = false }; val tvLabel = TextView(this).apply { text = label; textSize = 12f; setTextColor(cMuted); setTypeface(typeface, Typeface.BOLD); includeFontPadding = false }; col.addView(tvVal); col.addView(tvLabel); layout.addView(col)
-        updaters[id] = { tvVal.text = it.text?.toString() ?: "--°" }; return layout
+    private fun createTempInfo(res: Int, color: Int, label: String, id: String, textSize: Float = 32f, iconSize: Int = 35): View {
+        val layout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        layout.addView(icon(res, dp(iconSize), color))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, 0, 0) }
+        val tvVal = TextView(this).apply { text = "--,−°"; this.textSize = textSize; setTextColor(cTxt); setTypeface(typeface, Typeface.BOLD); includeFontPadding = false }
+        val tvLabel = TextView(this).apply { text = label; this.textSize = 11f; setTextColor(cMuted); setTypeface(typeface, Typeface.BOLD); includeFontPadding = false }
+        col.addView(tvVal); col.addView(tvLabel)
+        layout.addView(col)
+        updaters[id] = { tvVal.text = it.text?.toString() ?: "--°" }
+        return layout
     }
 
     private fun createAirflowSelection(side: String): View {
