@@ -1419,6 +1419,30 @@ class OverlayService : Service() {
 
         val cardHeight = dp(64)
 
+        val handleTempClick: (isOutside: Boolean) -> Unit = { isOutside ->
+            onUserActivity()
+            io.execute {
+                val key = if (isOutside) DockKeys.CAR_BASIC_OUTSIDE_TEMP else DockKeys.CAR_BASIC_INSIDE_TEMP
+                val rawStr = VehicleClient.getData(key)?.trim() ?: ""
+                val clean = Regex("-?\\d+(\\.\\d+)?").find(rawStr)?.value
+                val raw = clean?.toDoubleOrNull()
+                if (raw != null) {
+                    val adjusted = if (isOutside) raw - 0.5 else raw
+                    val rounded = (kotlin.math.round(adjusted.coerceIn(16.0, 32.0) * 2) / 2.0)
+                    val tempStr = String.format(java.util.Locale.US, "%.1f", rounded)
+                    VehicleClient.set(DockKeys.CAR_HVAC_POWER_MODE, "1")
+                    VehicleClient.set(DockKeys.CAR_HVAC_AUTO_ENABLE, "0")
+                    VehicleClient.set(DockKeys.CAR_HVAC_AC_ENABLE, "1")
+                    VehicleClient.set(DockKeys.CAR_HVAC_FAN_SPEED, "2")
+                    VehicleClient.set(DockKeys.CAR_HVAC_DRIVER_TEMPERATURE, tempStr)
+                    VehicleClient.set(DockKeys.CAR_HVAC_PASS_TEMPERATURE, tempStr)
+                    main.post { refreshAll() }
+                } else {
+                    Log.w("HavalDash", "Failed to parse temp from key $key, raw: '$rawStr'")
+                }
+            }
+        }
+
         // Left button: Internal Temp (20%)
         val leftLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1426,24 +1450,12 @@ class OverlayService : Service() {
             background = pill(cSurfaceRaised, dp(16), stroke = cLine)
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
-            setOnClickListener {
-                onUserActivity()
-                io.execute {
-                    val raw = VehicleClient.getData(DockKeys.CAR_BASIC_INSIDE_TEMP)?.toDoubleOrNull()
-                    if (raw != null) {
-                        val rounded = (kotlin.math.round(raw.coerceIn(16.0, 32.0) * 2) / 2.0)
-                        val tempStr = String.format(java.util.Locale.US, "%.1f", rounded)
-                        VehicleClient.set(DockKeys.CAR_HVAC_DRIVER_TEMPERATURE, tempStr)
-                        VehicleClient.set(DockKeys.CAR_HVAC_PASS_TEMPERATURE, tempStr)
-                        VehicleClient.set(DockKeys.CAR_HVAC_POWER_MODE, "1")
-                        VehicleClient.set(DockKeys.CAR_HVAC_AC_ENABLE, "1")
-                        VehicleClient.set(DockKeys.CAR_HVAC_FAN_SPEED, "2")
-                        main.post { refreshAll() }
-                    }
-                }
-            }
+            isFocusable = true
+            setOnClickListener { handleTempClick(false) }
         }
         val internal = createTempInfo(R.drawable.ic_thermo, DockColors.ORANGE, "INTERNA", "tempIn", textSize = 22f, iconSize = 28)
+        internal.isClickable = false
+        internal.isFocusable = false
         leftLayout.addView(internal, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // Middle button: Recirculation (60%)
@@ -1453,6 +1465,7 @@ class OverlayService : Service() {
             background = pill(cSurfaceRaised, dp(16), stroke = cLine)
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
+            isFocusable = true
             setOnClickListener {
                 onUserActivity()
                 io.execute {
@@ -1471,25 +1484,12 @@ class OverlayService : Service() {
             background = pill(cSurfaceRaised, dp(16), stroke = cLine)
             setPadding(dp(6), dp(4), dp(6), dp(4))
             isClickable = true
-            setOnClickListener {
-                onUserActivity()
-                io.execute {
-                    val raw = VehicleClient.getData(DockKeys.CAR_BASIC_OUTSIDE_TEMP)?.toDoubleOrNull()
-                    if (raw != null) {
-                        val adjusted = raw - 0.5
-                        val rounded = (kotlin.math.round(adjusted.coerceIn(16.0, 32.0) * 2) / 2.0)
-                        val tempStr = String.format(java.util.Locale.US, "%.1f", rounded)
-                        VehicleClient.set(DockKeys.CAR_HVAC_DRIVER_TEMPERATURE, tempStr)
-                        VehicleClient.set(DockKeys.CAR_HVAC_PASS_TEMPERATURE, tempStr)
-                        VehicleClient.set(DockKeys.CAR_HVAC_POWER_MODE, "1")
-                        VehicleClient.set(DockKeys.CAR_HVAC_AC_ENABLE, "1")
-                        VehicleClient.set(DockKeys.CAR_HVAC_FAN_SPEED, "2")
-                        main.post { refreshAll() }
-                    }
-                }
-            }
+            isFocusable = true
+            setOnClickListener { handleTempClick(true) }
         }
         val external = createTempInfo(R.drawable.ic_external_thermo, DockColors.CYAN, "EXTERNA", "tempOut", textSize = 22f, iconSize = 28)
+        external.isClickable = false
+        external.isFocusable = false
         rightLayout.addView(external, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         layout.addView(leftLayout, LinearLayout.LayoutParams(0, cardHeight, 0.20f).apply { marginEnd = dp(6) })
